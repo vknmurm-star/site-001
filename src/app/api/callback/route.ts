@@ -21,17 +21,19 @@ function safeScriptString(value: string) {
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e")
     .replace(/&/g, "\\u0026")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
+    .replace(/\\u2028/g, "\\u2028")
+    .replace(/\\u2029/g, "\\u2029");
 }
 
 function renderAuthScript(kind: "success" | "error", payload: string) {
-  const message = kind === "success"
-    ? `authorization:github:success:${JSON.stringify({ token: payload, provider: "github" })}`
-    : `authorization:github:error:${JSON.stringify({ message: payload })}`;
+  const message =
+    kind === "success"
+      ? `authorization:github:success:${JSON.stringify({ token: payload, provider: "github" })}`
+      : `authorization:github:error:${JSON.stringify({ message: payload })}`;
   const messageLiteral = safeScriptString(message);
   const originLiteral = safeScriptString(SITE_ORIGIN);
-  return `<!doctype html><html><head><meta charset="utf-8"><title>GitHub authorization</title></head><body><script>(()=>{const target=${originLiteral};if(window.opener){window.opener.postMessage(${messageLiteral},target);window.close();}else{document.body.textContent="Authorization window can be closed.";}})();</script></body></html>`;
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>GitHub authorization</title></head><body><script>(()=>{const target=${originLiteral};const response=${messageLiteral};const opener=window.opener;if(!opener||opener.closed){document.body.textContent="Authorization window can be closed.";return;}let completed=false;const onMessage=(event)=>{if(completed||event.source!==opener||event.origin!==target||event.data!=="authorizing:github")return;completed=true;window.removeEventListener("message",onMessage,false);opener.postMessage(response,target);};window.addEventListener("message",onMessage,false);opener.postMessage("authorizing:github",target);})();</script></body></html>`;
 }
 
 function callbackResponse(kind: "success" | "error", payload: string, status = 200) {
